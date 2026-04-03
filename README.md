@@ -1,12 +1,10 @@
-# Resume Screening AI
+---
+title: resume-env
+emoji: 🐨
+colorFrom: blue
+colorTo: purple
+sdk: docker
+pinned: false
+---
 
-## Description
-AI agent selects best resumes based on job description.
-
-## Tasks
-- Easy
-- Medium
-- Hard
-
-## Run
-python inference.py
+AI environment for resume screening using OpenEnv benchmark.
