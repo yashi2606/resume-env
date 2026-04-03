@@ -1,0 +1,7 @@
+name: resume_env
+description: Resume Screening AI Environment
+
+tasks:
+  - easy
+  - medium
+  - hard

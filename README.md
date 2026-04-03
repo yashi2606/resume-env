@@ -1,12 +1,12 @@
----
-title: Resume Env
-emoji: 🐨
-colorFrom: purple
-colorTo: pink
-sdk: docker
-pinned: false
-license: mit
-short_description: Resume screening AI environment for OpenEnv benchmark.
----
+# Resume Screening AI
 
-Check out the configuration reference at https://huggingface.co/docs/hub/spaces-config-reference
+## Description
+AI agent selects best resumes based on job description.
+
+## Tasks
+- Easy
+- Medium
+- Hard
+
+## Run
+python inference.py
