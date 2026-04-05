@@ -33,6 +33,4 @@ for step in range(1, 5):
 
 log_end(done, step, rewards)
 import time
-
-while True:
-    time.sleep(60)
+time.sleep(5)
