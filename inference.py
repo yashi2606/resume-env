@@ -32,3 +32,7 @@ for step in range(1, 5):
         break
 
 log_end(done, step, rewards)
+import time
+
+while True:
+    time.sleep(60)
