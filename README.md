@@ -37,3 +37,9 @@ Agent outputs:
 
 ## Setup
 Runs via Docker on Hugging Face Spaces.
+
+## Baseline Results
+
+- Easy: 1.00
+- Medium: 0.50
+- Hard: 1.00
