@@ -1,28 +1,55 @@
-from env.tasks import TASKS
-from env.grader import grade
-
 class ResumeEnv:
-    def __init__(self, task_name="easy"):
-        self.task_name = task_name
-        self.task = TASKS[task_name]
-        self.done = False
+    def __init__(self, task="easy"):
+        self.task_name = task
 
-    def reset(self):
-        self.done = False
-        return {
-            "jd": self.task["jd"],
-            "resumes": self.task["resumes"]
+        self.tasks = {
+            "easy": {
+                "jd": "Python developer",
+                "resumes": [
+                    {"id": 1, "skills": ["Python"]},
+                    {"id": 2, "skills": ["Java"]}
+                ],
+                "correct": [1]
+            },
+            "medium": {
+                "jd": "Backend developer (Python + SQL)",
+                "resumes": [
+                    {"id": 1, "skills": ["Python"]},
+                    {"id": 2, "skills": ["Python", "SQL"]},
+                    {"id": 3, "skills": ["Java", "SQL"]}
+                ],
+                "correct": [2]
+            },
+            "hard": {
+                "jd": "Fullstack developer (Python, React, SQL)",
+                "resumes": [
+                    {"id": 1, "skills": ["Python", "React"]},
+                    {"id": 2, "skills": ["Python", "React", "SQL"]},
+                    {"id": 3, "skills": ["React", "SQL"]}
+                ],
+                "correct": [2]
+            }
         }
 
-    import json
+        self.current_task = self.tasks[self.task_name]
+
+    def reset(self):
+        return self._get_obs()
+
+    def _get_obs(self):
+        return type("Obs", (), {
+            "jd": self.current_task["jd"],
+            "resumes": self.current_task["resumes"]
+        })()
 
     def step(self, action_str):
+        import json
+
         try:
             action = json.loads(action_str)
             shortlisted = action.get("shortlist", [])
-    
             correct = self.current_task["correct"]
-    
+
             if set(shortlisted) == set(correct):
                 reward = 1.0
                 done = True
@@ -32,11 +59,8 @@ class ResumeEnv:
             else:
                 reward = 0.0
                 done = False
-    
+
             return self._get_obs(), reward, done, {}
 
-    except Exception as e:
-        return self._get_obs(), 0.0, False, {"error": str(e)}
-
-    def state(self):
-        return self.task
+        except Exception as e:
+            return self._get_obs(), 0.0, False, {"error": str(e)}
