@@ -1,7 +1,7 @@
 import os
 import json
 from openai import OpenAI
-from env.environment import ResumeEnv   # ✅ correct import
+from env.environment import ResumeEnv
 
 # ---------------- CONFIG ----------------
 API_BASE_URL = os.getenv("API_BASE_URL", "https://api-inference.huggingface.co/v1")
@@ -24,8 +24,8 @@ Job Description:
 Resumes:
 {json.dumps(resumes)}
 
-Return ONLY JSON:
-{{"shortlist": [id1, id2]}}
+Return ONLY JSON like:
+{{"shortlist": [1,2]}}
 """
 
     try:
@@ -37,14 +37,13 @@ Return ONLY JSON:
 
         output = response.choices[0].message.content.strip()
 
-        # clean markdown if present
         if "```" in output:
             output = output.split("```")[1]
 
         return json.loads(output)
 
     except Exception as e:
-        # 🔥 fallback (important)
+        # fallback (safe)
         shortlisted = []
         for r in resumes:
             if "Python" in r["skills"]:
@@ -67,7 +66,11 @@ def run_task(task):
     done = False
 
     while not done and step < 5:
-        action = get_action_from_llm(obs["job_description"], obs["resumes"])
+        # 🔥 FIX: object access instead of dict
+        jd = obs.jd
+        resumes = obs.resumes
+
+        action = get_action_from_llm(jd, resumes)
 
         obs, reward, done, info = env.step(action)
 
