@@ -1,10 +1,13 @@
-def grade(action, task):
-    score = 0
+def grade(action, correct):
+    predicted = set(action.get("shortlist", []))
+    correct = set(correct)
 
-    if action.get("shortlist") == task["answer"]:
-        score += 0.7
+    if not predicted:
+        return 0.0
 
-    if "reason" in action:
-        score += 0.3
+    if predicted == correct:
+        return 1.0
 
-    return min(score, 1.0)
+    # partial score
+    intersection = len(predicted & correct)
+    return round(intersection / len(correct), 2)
