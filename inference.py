@@ -13,7 +13,7 @@ client = OpenAI(
     api_key=API_KEY,
 )
 
-# ---------------- LLM FUNCTION ----------------
+# ---------- LLM FUNCTION ----------
 def get_action_from_llm(jd, resumes):
     prompt = f"""
 You are a hiring assistant.
@@ -36,18 +36,15 @@ Return ONLY valid JSON:
         )
 
         output = response.choices[0].message.content
-
-        # try parsing JSON
         return json.loads(output)
 
-    except Exception as e:
-        # 🔥 fallback (VERY IMPORTANT)
+    except Exception:
         return {
             "shortlist": [1],
             "reason": "fallback due to API error"
         }
 
-# ---------------- RUN TASK ----------------
+# ---------- RUN TASK ----------
 def run_task(task):
     env = ResumeEnv(task)
     obs = env.reset()
@@ -74,7 +71,7 @@ def run_task(task):
 
     print(f"[END] success={success} steps={step} score={score:.2f} rewards={','.join(rewards)}")
 
-# ---------------- MAIN ----------------
+# ---------- MAIN ----------
 if __name__ == "__main__":
     for task in ["easy", "medium", "hard"]:
         run_task(task)
