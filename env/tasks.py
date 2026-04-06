@@ -1,30 +1,31 @@
-tasks = {
+TASKS = {
     "easy": {
         "jd": "Python developer",
         "resumes": [
             {"id": 1, "skills": ["Python"]},
             {"id": 2, "skills": ["Java"]}
         ],
-        "answer": [1]
+        "correct": [1]
     },
 
     "medium": {
-        "jd": "Backend Python SQL",
+        "jd": "Backend developer",
         "resumes": [
-            {"id": 1, "skills": ["Python", "SQL"]},
-            {"id": 2, "skills": ["Python"]},
-            {"id": 3, "skills": ["Java", "SQL"]}
+            {"id": 1, "skills": ["Python", "Django"]},
+            {"id": 2, "skills": ["Java", "Spring"]},
+            {"id": 3, "skills": ["HTML"]}
         ],
-        "answer": [1]
+        "correct": [1, 2]
     },
 
     "hard": {
-        "jd": "Senior Python APIs",
+        "jd": "Full stack developer",
         "resumes": [
-            {"id": 1, "skills": ["Python"], "exp": 1},
-            {"id": 2, "skills": ["Python", "APIs"], "exp": 3},
-            {"id": 3, "skills": ["Java"], "exp": 5}
+            {"id": 1, "skills": ["Python", "React"]},
+            {"id": 2, "skills": ["Java", "Angular"]},
+            {"id": 3, "skills": ["Python"]},
+            {"id": 4, "skills": ["React"]}
         ],
-        "answer": [2]
+        "correct": [1]
     }
 }
