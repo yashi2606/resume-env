@@ -1,7 +1,7 @@
 import os
 import json
 from openai import OpenAI
-from env import ResumeEnv   # make sure file name correct
+from env.environment import ResumeEnv   # ✅ correct import
 
 # ---------------- CONFIG ----------------
 API_BASE_URL = os.getenv("API_BASE_URL", "https://api-inference.huggingface.co/v1")
@@ -24,31 +24,35 @@ Job Description:
 Resumes:
 {json.dumps(resumes)}
 
-Return ONLY valid JSON like:
-{{"shortlist": [0,1]}}
+Return ONLY JSON:
+{{"shortlist": [id1, id2]}}
 """
 
     try:
         response = client.chat.completions.create(
             model=MODEL_NAME,
-            messages=[
-                {"role": "user", "content": prompt}
-            ],
+            messages=[{"role": "user", "content": prompt}],
             temperature=0
         )
 
         output = response.choices[0].message.content.strip()
 
-        # 🔥 clean output (important)
+        # clean markdown if present
         if "```" in output:
             output = output.split("```")[1]
 
         return json.loads(output)
 
     except Exception as e:
+        # 🔥 fallback (important)
+        shortlisted = []
+        for r in resumes:
+            if "Python" in r["skills"]:
+                shortlisted.append(r["id"])
+
         return {
-            "shortlist": [0],
-            "reason": f"fallback due to API error: {str(e)}"
+            "shortlist": shortlisted,
+            "reason": f"fallback: {str(e)}"
         }
 
 # ---------------- RUN TASK ----------------
