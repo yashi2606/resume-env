@@ -4,7 +4,6 @@ import requests
 from dotenv import load_dotenv
 from env.environment import ResumeEnv
 
-# ---------------- LOAD ENV ----------------
 load_dotenv()
 
 HF_TOKEN = os.getenv("HF_TOKEN")
@@ -17,24 +16,22 @@ headers = {
     "Content-Type": "application/json"
 }
 
-# ---------------- CALL LLM ----------------
+# ---------------- LLM CALL ----------------
 def call_llm(prompt):
     try:
-        response = requests.post(
+        res = requests.post(
             API_URL,
             headers=headers,
             json={
                 "model": MODEL_NAME,
-                "messages": [
-                    {"role": "user", "content": prompt}
-                ],
+                "messages": [{"role": "user", "content": prompt}],
                 "temperature": 0,
                 "max_tokens": 200
             }
         )
-        return response.json()
+        return res.json()
     except:
-        return {"error": "API call failed"}
+        return {}
 
 # ---------------- EXTRACT TEXT ----------------
 def extract_text(result):
@@ -43,7 +40,7 @@ def extract_text(result):
     except:
         return str(result)
 
-# ---------------- STRICT JSON PARSER ----------------
+# ---------------- SAFE JSON PARSER ----------------
 def extract_json(text):
     try:
         text = text.replace("```json", "").replace("```", "")
@@ -53,18 +50,16 @@ def extract_json(text):
         if start == -1 or end == -1:
             return None
 
-        clean = text[start:end+1]
-        return json.loads(clean)
+        return json.loads(text[start:end+1])
 
     except:
         return None
 
-# ---------------- LLM DECISION ----------------
+# ---------------- ACTION ----------------
 def get_action_from_llm(jd, resumes):
 
     prompt = f"""
 Return ONLY valid JSON.
-No explanation, no markdown.
 
 Format:
 {{"shortlist": [ids]}}
@@ -76,32 +71,23 @@ Resumes:
 {json.dumps(resumes)}
 """
 
-    try:
-        result = call_llm(prompt)
-        text = extract_text(result)
+    result = call_llm(prompt)
+    text = extract_text(result)
 
-        parsed = extract_json(text)
+    parsed = extract_json(text)
 
-        if parsed:
-            return parsed
+    if parsed and "shortlist" in parsed:
+        return parsed
 
-        # fallback
-        raise Exception("Invalid JSON output")
+    # 🔥 SAFE FALLBACK (NEVER FAIL)
+    shortlisted = [r["id"] for r in resumes if "Python" in r.get("skills", [])]
 
-    except Exception as e:
+    return {
+        "shortlist": shortlisted if shortlisted else [resumes[0]["id"]],
+        "reason": "fallback_used"
+    }
 
-        shortlisted = []
-
-        for r in resumes:
-            if "Python" in r.get("skills", []):
-                shortlisted.append(r["id"])
-
-        return {
-            "shortlist": shortlisted,
-            "reason": str(e)
-        }
-
-# ---------------- RUN ENV ----------------
+# ---------------- RUN ----------------
 def run_task(task):
 
     env = ResumeEnv(task)
