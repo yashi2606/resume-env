@@ -2,23 +2,19 @@ import os
 import json
 import re
 import requests
-from dotenv import load_dotenv
 from env.environment import ResumeEnv
 
-# ---------------- LOAD ENV ----------------
-load_dotenv()
-
-HF_TOKEN = os.getenv("HF_TOKEN")
+# ---------------- CONFIG ----------------
 MODEL_NAME = os.getenv("MODEL_NAME", "HuggingFaceH4/zephyr-7b-beta")
+HF_TOKEN = os.getenv("HF_TOKEN")
 
 API_URL = f"https://api-inference.huggingface.co/models/{MODEL_NAME}"
 
-# ---------------- HEADERS ----------------
 headers = {
     "Authorization": f"Bearer {HF_TOKEN}"
 }
 
-# ---------------- CALL LLM ----------------
+# ---------------- CALL MODEL ----------------
 def call_llm(prompt):
     response = requests.post(
         API_URL,
@@ -33,25 +29,11 @@ def call_llm(prompt):
     )
     return response.json()
 
-# ---------------- EXTRACT JSON ----------------
-def extract_json(text):
-    text = str(text)
-
-    # try to find JSON block
-    match = re.search(r"\{.*\}", text, re.DOTALL)
-    if match:
-        try:
-            return json.loads(match.group())
-        except:
-            pass
-
-    return None
-
-# ---------------- LLM ACTION ----------------
+# ---------------- GET ACTION ----------------
 def get_action_from_llm(jd, resumes):
 
     prompt = f"""
-You are a hiring assistant.
+You are a strict JSON generator.
 
 Job Description:
 {jd}
@@ -59,29 +41,39 @@ Job Description:
 Resumes:
 {json.dumps(resumes)}
 
-Return ONLY valid JSON like:
+RULES:
+- Output ONLY valid JSON
+- NO explanation
+- NO Python dict format
+- MUST use DOUBLE QUOTES
+
+Example:
 {{"shortlist": [1, 2]}}
 """
 
     try:
         result = call_llm(prompt)
 
-        # HF format handling
+        # HF response handling
         if isinstance(result, list) and "generated_text" in result[0]:
             text = result[0]["generated_text"]
         else:
-            text = result
+            text = str(result)
 
-        parsed = extract_json(text)
+        # 🔥 FIX: single quote → double quote
+        text = text.replace("'", '"')
 
-        if parsed:
-            return parsed
+        # extract JSON safely
+        match = re.search(r"\{.*\}", text, re.DOTALL)
 
-        raise Exception("No valid JSON")
+        if match:
+            return json.loads(match.group())
+
+        raise Exception("No valid JSON found")
 
     except Exception as e:
-        # fallback logic
         shortlisted = []
+
         for r in resumes:
             if "Python" in r.get("skills", []):
                 shortlisted.append(r["id"])
@@ -120,6 +112,7 @@ def run_task(task):
     score = sum(rewards) / len(rewards) if rewards else 0
 
     print(f"[END] task={task} score={score:.2f}")
+
 
 # ---------------- MAIN ----------------
 if __name__ == "__main__":
