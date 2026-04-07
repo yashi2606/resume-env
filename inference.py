@@ -1,19 +1,36 @@
 import os
 import json
-from openai import OpenAI
+import requests
+import re
 from env.environment import ResumeEnv
 
 # ---------------- CONFIG ----------------
-API_BASE_URL = os.getenv("API_BASE_URL", "https://api-inference.huggingface.co/v1")
 MODEL_NAME = os.getenv("MODEL_NAME", "HuggingFaceH4/zephyr-7b-beta")
 HF_TOKEN = os.getenv("HF_TOKEN")
 
-client = OpenAI(
-    base_url=API_BASE_URL,
-    api_key=HF_TOKEN
-)
+API_URL = f"https://api-inference.huggingface.co/models/{MODEL_NAME}"
+
+headers = {
+    "Authorization": f"Bearer {HF_TOKEN}"
+}
 
 # ---------------- LLM FUNCTION ----------------
+def call_llm(prompt):
+    response = requests.post(
+        API_URL,
+        headers=headers,
+        json={
+            "inputs": prompt,
+            "parameters": {
+                "max_new_tokens": 256,
+                "temperature": 0
+            }
+        }
+    )
+
+    return response.json()
+
+
 def get_action_from_llm(jd, resumes):
     prompt = f"""
 You are a hiring assistant.
@@ -24,30 +41,38 @@ Job Description:
 Resumes:
 {json.dumps(resumes)}
 
-Return ONLY JSON like:
+Return ONLY valid JSON:
 {{"shortlist": [1,2]}}
 """
 
     try:
-        response = client.chat.completions.create(
-            model=MODEL_NAME,
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0
-        )
+        result = call_llm(prompt)
 
-        output = response.choices[0].message.content.strip()
+        # ---------------- SAFE OUTPUT EXTRACTION ----------------
+        if isinstance(result, list):
+            text = result[0].get("generated_text", "")
+        elif isinstance(result, dict):
+            text = result.get("generated_text", str(result))
+        else:
+            text = str(result)
 
-        if "```" in output:
-            output = output.split("```")[1]
+        # ---------------- JSON EXTRACTION ----------------
+        match = re.search(r"\{.*\}", text, re.DOTALL)
 
-        return json.loads(output)
+        if match:
+            return json.loads(match.group())
+
+        raise ValueError("No valid JSON found")
 
     except Exception as e:
-        # fallback (safe)
+        # ---------------- FALLBACK ----------------
         shortlisted = []
-        for r in resumes:
-            if "Python" in r["skills"]:
-                shortlisted.append(r["id"])
+
+        for i, r in enumerate(resumes):
+            skills = " ".join(r.get("skills", []))
+
+            if "Python" in skills:
+                shortlisted.append(r.get("id", i))
 
         return {
             "shortlist": shortlisted,
@@ -66,7 +91,7 @@ def run_task(task):
     done = False
 
     while not done and step < 5:
-        # 🔥 FIX: object access instead of dict
+
         jd = obs.jd
         resumes = obs.resumes
 
@@ -74,15 +99,15 @@ def run_task(task):
 
         obs, reward, done, info = env.step(action)
 
-        rewards.append(f"{reward:.2f}")
+        rewards.append(reward)
         step += 1
 
-        print(f"[STEP] step={step} action={action} reward={reward:.2f} done={str(done).lower()} error=null")
+        print(f"[STEP] step={step} action={action} reward={reward:.2f} done={done} error=null")
 
-    score = sum([float(r) for r in rewards]) / len(rewards)
+    score = sum(rewards) / len(rewards) if rewards else 0
     success = score > 0.5
 
-    print(f"[END] success={str(success).lower()} steps={step} score={score:.2f} rewards={','.join(rewards)}")
+    print(f"[END] success={success} steps={step} score={score:.2f} rewards={rewards}")
 
 # ---------------- MAIN ----------------
 if __name__ == "__main__":
