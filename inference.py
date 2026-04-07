@@ -8,7 +8,7 @@ from env.environment import ResumeEnv
 MODEL_NAME = os.getenv("MODEL_NAME", "HuggingFaceH4/zephyr-7b-beta")
 HF_TOKEN = os.getenv("HF_TOKEN")
 
-API_URL = f"https://api-inference.huggingface.co/models/{MODEL_NAME}"
+API_URL = "https://router.huggingface.co/v1/chat/completions"
 
 headers = {
     "Authorization": f"Bearer {HF_TOKEN}"
@@ -18,15 +18,20 @@ headers = {
 def call_llm(prompt):
     response = requests.post(
         API_URL,
-        headers=headers,
+        headers={
+            "Authorization": f"Bearer {HF_TOKEN}",
+            "Content-Type": "application/json"
+        },
         json={
-            "inputs": prompt,
-            "parameters": {
-                "max_new_tokens": 200,
-                "temperature": 0
-            }
+            "model": MODEL_NAME,
+            "messages": [
+                {"role": "user", "content": prompt}
+            ],
+            "temperature": 0,
+            "max_tokens": 200
         }
     )
+
     return response.json()
 
 # ---------------- GET ACTION ----------------
@@ -56,7 +61,7 @@ Example:
 
         # HF response handling
         if isinstance(result, list) and "generated_text" in result[0]:
-            text = result[0]["generated_text"]
+            text = result["choices"][0]["message"]["content"]
         else:
             text = str(result)
 
