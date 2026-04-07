@@ -1,19 +1,32 @@
 import os
 import json
-from openai import OpenAI
+import requests
 from env.environment import ResumeEnv
 
-# ---------------- CONFIG ----------------
-API_BASE_URL = os.getenv("API_BASE_URL", "https://api-inference.huggingface.co/v1")
 MODEL_NAME = os.getenv("MODEL_NAME", "HuggingFaceH4/zephyr-7b-beta")
 HF_TOKEN = os.getenv("HF_TOKEN")
 
-client = OpenAI(
-    base_url=API_BASE_URL,
-    api_key=HF_TOKEN
-)
+API_URL = f"https://api-inference.huggingface.co/models/{MODEL_NAME}"
 
-# ---------------- LLM FUNCTION ----------------
+headers = {
+    "Authorization": f"Bearer {HF_TOKEN}"
+}
+
+def call_llm(prompt):
+    response = requests.post(
+        API_URL,
+        headers=headers,
+        json={
+            "inputs": prompt,
+            "parameters": {
+                "max_new_tokens": 256,
+                "temperature": 0
+            }
+        }
+    )
+    return response.json()
+
+
 def get_action_from_llm(jd, resumes):
     prompt = f"""
 You are a hiring assistant.
@@ -24,27 +37,29 @@ Job Description:
 Resumes:
 {json.dumps(resumes)}
 
-Return ONLY JSON like:
+Return ONLY JSON:
 {{"shortlist": [1,2]}}
 """
 
     try:
-        response = client.chat.completions.create(
-            model=MODEL_NAME,
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0
-        )
+        result = call_llm(prompt)
 
-        output = response.choices[0].message.content.strip()
+        # HF output handling
+        if isinstance(result, list):
+            text = result[0].get("generated_text", "")
+        else:
+            text = str(result)
 
-        # safe split (fix broken newline issue)
-        if "```" in output:
-            output = output.split("```")[1]
+        # extract JSON
+        import re
+        match = re.search(r"\{.*\}", text, re.DOTALL)
 
-        return json.loads(output)
+        if match:
+            return json.loads(match.group())
+
+        raise Exception("No JSON found")
 
     except Exception as e:
-        # fallback (safe)
         shortlisted = []
 
         for r in resumes:
@@ -53,22 +68,21 @@ Return ONLY JSON like:
 
         return {
             "shortlist": shortlisted,
-            "reason": f"fallback: {str(e)}"
+            "reason": str(e)
         }
 
-# ---------------- RUN TASK ----------------
+
 def run_task(task):
     env = ResumeEnv(task)
     obs = env.reset()
 
-    print(f"[START] task={task} env=resume-env model={MODEL_NAME}")
+    print(f"[START] task={task}")
 
     rewards = []
     step = 0
     done = False
 
     while not done and step < 5:
-
         jd = obs.jd
         resumes = obs.resumes
 
@@ -79,14 +93,11 @@ def run_task(task):
         rewards.append(reward)
         step += 1
 
-        print(f"[STEP] step={step} action={action} reward={reward:.2f} done={str(done).lower()}")
+        print(f"[STEP] {step} reward={reward:.2f} action={action}")
 
-    score = sum(rewards) / len(rewards) if rewards else 0
-    success = score > 0.5
+    print(f"[END] score={sum(rewards)/len(rewards) if rewards else 0:.2f}")
 
-    print(f"[END] success={success} steps={step} score={score:.2f}")
 
-# ---------------- MAIN ----------------
 if __name__ == "__main__":
     for task in ["easy", "medium", "hard"]:
         run_task(task)
