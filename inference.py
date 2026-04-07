@@ -2,43 +2,56 @@ import os
 import json
 import re
 import requests
+from dotenv import load_dotenv
 from env.environment import ResumeEnv
 
-# ---------------- CONFIG ----------------
-MODEL_NAME = os.getenv("MODEL_NAME", "HuggingFaceH4/zephyr-7b-beta")
+# ---------------- LOAD ENV ----------------
+load_dotenv()
+
 HF_TOKEN = os.getenv("HF_TOKEN")
+MODEL_NAME = os.getenv("MODEL_NAME", "HuggingFaceH4/zephyr-7b-beta")
 
-API_URL = "https://router.huggingface.co/v1/chat/completions"
+API_URL = f"https://api-inference.huggingface.co/models/{MODEL_NAME}"
 
+# ---------------- HEADERS ----------------
 headers = {
     "Authorization": f"Bearer {HF_TOKEN}"
 }
 
-# ---------------- CALL MODEL ----------------
+# ---------------- CALL LLM ----------------
 def call_llm(prompt):
     response = requests.post(
         API_URL,
-        headers={
-            "Authorization": f"Bearer {HF_TOKEN}",
-            "Content-Type": "application/json"
-        },
+        headers=headers,
         json={
-            "model": MODEL_NAME,
-            "messages": [
-                {"role": "user", "content": prompt}
-            ],
-            "temperature": 0,
-            "max_tokens": 200
+            "inputs": prompt,
+            "parameters": {
+                "max_new_tokens": 200,
+                "temperature": 0
+            }
         }
     )
-
     return response.json()
 
-# ---------------- GET ACTION ----------------
+# ---------------- EXTRACT JSON ----------------
+def extract_json(text):
+    text = str(text)
+
+    # try to find JSON block
+    match = re.search(r"\{.*\}", text, re.DOTALL)
+    if match:
+        try:
+            return json.loads(match.group())
+        except:
+            pass
+
+    return None
+
+# ---------------- LLM ACTION ----------------
 def get_action_from_llm(jd, resumes):
 
     prompt = f"""
-You are a strict JSON generator.
+You are a hiring assistant.
 
 Job Description:
 {jd}
@@ -46,39 +59,29 @@ Job Description:
 Resumes:
 {json.dumps(resumes)}
 
-RULES:
-- Output ONLY valid JSON
-- NO explanation
-- NO Python dict format
-- MUST use DOUBLE QUOTES
-
-Example:
+Return ONLY valid JSON like:
 {{"shortlist": [1, 2]}}
 """
 
     try:
         result = call_llm(prompt)
 
-        # HF response handling
+        # HF format handling
         if isinstance(result, list) and "generated_text" in result[0]:
-            text = result["choices"][0]["message"]["content"]
+            text = result[0]["generated_text"]
         else:
-            text = str(result)
+            text = result
 
-        # 🔥 FIX: single quote → double quote
-        text = text.replace("'", '"')
+        parsed = extract_json(text)
 
-        # extract JSON safely
-        match = re.search(r"\{.*\}", text, re.DOTALL)
+        if parsed:
+            return parsed
 
-        if match:
-            return json.loads(match.group())
-
-        raise Exception("No valid JSON found")
+        raise Exception("No valid JSON")
 
     except Exception as e:
+        # fallback logic
         shortlisted = []
-
         for r in resumes:
             if "Python" in r.get("skills", []):
                 shortlisted.append(r["id"])
@@ -117,7 +120,6 @@ def run_task(task):
     score = sum(rewards) / len(rewards) if rewards else 0
 
     print(f"[END] task={task} score={score:.2f}")
-
 
 # ---------------- MAIN ----------------
 if __name__ == "__main__":
