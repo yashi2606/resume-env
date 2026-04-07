@@ -5,5 +5,11 @@ app = FastAPI()
 
 @app.get("/")
 def run_env():
-    output = subprocess.check_output(["python", "inference.py"]).decode()
-    return {"output": output}
+    try:
+        output = subprocess.check_output(["python", "inference.py"]).decode()
+        return {"output": output}
+    except subprocess.CalledProcessError as e:
+        return {
+            "error": "inference.py crashed",
+            "details": str(e)
+        }
