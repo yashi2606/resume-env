@@ -2,34 +2,57 @@ import os
 import json
 import re
 import requests
+from dotenv import load_dotenv
 from env.environment import ResumeEnv
 
-# ---------------- CONFIG ----------------
-MODEL_NAME = os.getenv("MODEL_NAME", "HuggingFaceH4/zephyr-7b-beta")
-HF_TOKEN = os.getenv("HF_TOKEN")
+# ---------------- LOAD ENV ----------------
+load_dotenv()
 
-API_URL = f"https://api-inference.huggingface.co/models/{MODEL_NAME}"
+HF_TOKEN = os.getenv("HF_TOKEN")
+MODEL_NAME = os.getenv("MODEL_NAME", "HuggingFaceH4/zephyr-7b-beta")
+
+# ✅ NEW ROUTER API (OLD API COMPLETELY REMOVED)
+API_URL = "https://router.huggingface.co/v1/chat/completions"
 
 headers = {
-    "Authorization": f"Bearer {HF_TOKEN}"
+    "Authorization": f"Bearer {HF_TOKEN}",
+    "Content-Type": "application/json"
 }
 
-# ---------------- CALL MODEL ----------------
+# ---------------- CALL LLM ----------------
 def call_llm(prompt):
     response = requests.post(
         API_URL,
         headers=headers,
         json={
-            "inputs": prompt,
-            "parameters": {
-                "max_new_tokens": 200,
-                "temperature": 0
-            }
+            "model": MODEL_NAME,
+            "messages": [
+                {"role": "user", "content": prompt}
+            ],
+            "temperature": 0,
+            "max_tokens": 200
         }
     )
     return response.json()
 
-# ---------------- GET ACTION ----------------
+# ---------------- EXTRACT TEXT ----------------
+def extract_text(result):
+    try:
+        return result["choices"][0]["message"]["content"]
+    except:
+        return str(result)
+
+# ---------------- PARSE JSON ----------------
+def extract_json(text):
+    match = re.search(r"\{.*\}", text, re.DOTALL)
+    if match:
+        try:
+            return json.loads(match.group())
+        except:
+            return None
+    return None
+
+# ---------------- LLM ACTION ----------------
 def get_action_from_llm(jd, resumes):
 
     prompt = f"""
@@ -44,8 +67,7 @@ Resumes:
 RULES:
 - Output ONLY valid JSON
 - NO explanation
-- NO Python dict format
-- MUST use DOUBLE QUOTES
+- MUST use double quotes
 
 Example:
 {{"shortlist": [1, 2]}}
@@ -54,24 +76,17 @@ Example:
     try:
         result = call_llm(prompt)
 
-        # HF response handling
-        if isinstance(result, list) and "generated_text" in result[0]:
-            text = result[0]["generated_text"]
-        else:
-            text = str(result)
+        text = extract_text(result)
 
-        # 🔥 FIX: single quote → double quote
-        text = text.replace("'", '"')
+        parsed = extract_json(text)
 
-        # extract JSON safely
-        match = re.search(r"\{.*\}", text, re.DOTALL)
+        if parsed:
+            return parsed
 
-        if match:
-            return json.loads(match.group())
-
-        raise Exception("No valid JSON found")
+        raise Exception("Invalid JSON output")
 
     except Exception as e:
+        # fallback logic (safe)
         shortlisted = []
 
         for r in resumes:
@@ -112,7 +127,6 @@ def run_task(task):
     score = sum(rewards) / len(rewards) if rewards else 0
 
     print(f"[END] task={task} score={score:.2f}")
-
 
 # ---------------- MAIN ----------------
 if __name__ == "__main__":
