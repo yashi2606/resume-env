@@ -5,8 +5,12 @@ import re
 from env.environment import ResumeEnv
 
 # ---------------- CONFIG ----------------
-MODEL_NAME = os.getenv("MODEL_NAME", "HuggingFaceH4/zephyr-7b-beta")
 HF_TOKEN = os.getenv("HF_TOKEN")
+
+MODEL_NAME = os.getenv(
+    "MODEL_NAME",
+    "mistralai/Mistral-7B-Instruct-v0.2"   # safe + working model
+)
 
 API_URL = f"https://api-inference.huggingface.co/models/{MODEL_NAME}"
 
@@ -14,7 +18,7 @@ headers = {
     "Authorization": f"Bearer {HF_TOKEN}"
 }
 
-# ---------------- LLM FUNCTION ----------------
+# ---------------- LLM CALL ----------------
 def call_llm(prompt):
     response = requests.post(
         API_URL,
@@ -30,7 +34,7 @@ def call_llm(prompt):
 
     return response.json()
 
-
+# ---------------- MAIN LOGIC ----------------
 def get_action_from_llm(jd, resumes):
     prompt = f"""
 You are a hiring assistant.
@@ -41,14 +45,14 @@ Job Description:
 Resumes:
 {json.dumps(resumes)}
 
-Return ONLY valid JSON:
+Return ONLY valid JSON like:
 {{"shortlist": [1,2]}}
 """
 
     try:
         result = call_llm(prompt)
 
-        # ---------------- SAFE OUTPUT EXTRACTION ----------------
+        # ---- extract model output safely ----
         if isinstance(result, list):
             text = result[0].get("generated_text", "")
         elif isinstance(result, dict):
@@ -56,7 +60,7 @@ Return ONLY valid JSON:
         else:
             text = str(result)
 
-        # ---------------- JSON EXTRACTION ----------------
+        # ---- extract JSON ----
         match = re.search(r"\{.*\}", text, re.DOTALL)
 
         if match:
@@ -79,12 +83,12 @@ Return ONLY valid JSON:
             "reason": f"fallback: {str(e)}"
         }
 
-# ---------------- RUN TASK ----------------
+# ---------------- RUN ENV ----------------
 def run_task(task):
     env = ResumeEnv(task)
     obs = env.reset()
 
-    print(f"[START] task={task} env=resume_env model={MODEL_NAME}")
+    print(f"[START] task={task} env=resume-env model={MODEL_NAME}")
 
     rewards = []
     step = 0
@@ -102,12 +106,12 @@ def run_task(task):
         rewards.append(reward)
         step += 1
 
-        print(f"[STEP] step={step} action={action} reward={reward:.2f} done={done} error=null")
+        print(f"[STEP] {step} action={action} reward={reward:.2f} done={done}")
 
     score = sum(rewards) / len(rewards) if rewards else 0
     success = score > 0.5
 
-    print(f"[END] success={success} steps={step} score={score:.2f} rewards={rewards}")
+    print(f"[END] success={success} score={score:.2f}")
 
 # ---------------- MAIN ----------------
 if __name__ == "__main__":
