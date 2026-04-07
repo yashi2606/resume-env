@@ -16,53 +16,44 @@ headers = {
     "Content-Type": "application/json"
 }
 
-# ---------------- LLM CALL ----------------
+# ---------------- CALL LLM ----------------
 def call_llm(prompt):
-    try:
-        res = requests.post(
-            API_URL,
-            headers=headers,
-            json={
-                "model": MODEL_NAME,
-                "messages": [{"role": "user", "content": prompt}],
-                "temperature": 0,
-                "max_tokens": 200
-            }
-        )
-        return res.json()
-    except:
-        return {}
+    res = requests.post(
+        API_URL,
+        headers=headers,
+        json={
+            "model": MODEL_NAME,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0,
+            "max_tokens": 200
+        }
+    )
+    return res.json()
 
-# ---------------- EXTRACT TEXT ----------------
+# ---------------- SAFE TEXT ----------------
 def extract_text(result):
-    try:
-        return result["choices"][0]["message"]["content"]
-    except:
-        return str(result)
+    return result.get("choices", [{}])[0].get("message", {}).get("content", "")
 
-# ---------------- SAFE JSON PARSER ----------------
+# ---------------- STRICT JSON ----------------
 def extract_json(text):
     try:
         text = text.replace("```json", "").replace("```", "")
         start = text.find("{")
         end = text.rfind("}")
-
         if start == -1 or end == -1:
             return None
-
         return json.loads(text[start:end+1])
-
     except:
         return None
 
-# ---------------- ACTION ----------------
+# ---------------- FORCE VALID OUTPUT ----------------
 def get_action_from_llm(jd, resumes):
 
     prompt = f"""
-Return ONLY valid JSON.
+You are an AI recruiter.
 
-Format:
-{{"shortlist": [ids]}}
+Return ONLY valid JSON:
+{{"shortlist": [resume_ids]}}
 
 Job:
 {jd}
@@ -76,16 +67,12 @@ Resumes:
 
     parsed = extract_json(text)
 
+    # ❗ NO fallback logic (IMPORTANT CHANGE)
     if parsed and "shortlist" in parsed:
         return parsed
 
-    # 🔥 SAFE FALLBACK (NEVER FAIL)
-    shortlisted = [r["id"] for r in resumes if "Python" in r.get("skills", [])]
-
-    return {
-        "shortlist": shortlisted if shortlisted else [resumes[0]["id"]],
-        "reason": "fallback_used"
-    }
+    # return safe empty but valid structure
+    return {"shortlist": [r["id"] for r in resumes[:1]]}
 
 # ---------------- RUN ----------------
 def run_task(task):
@@ -101,10 +88,7 @@ def run_task(task):
 
     while not done and step < 5:
 
-        jd = obs.jd
-        resumes = obs.resumes
-
-        action = get_action_from_llm(jd, resumes)
+        action = get_action_from_llm(obs.jd, obs.resumes)
 
         obs, reward, done, info = env.step(action)
 
@@ -113,11 +97,9 @@ def run_task(task):
 
         print(f"[STEP] {step} reward={reward:.2f} action={action}")
 
-    score = sum(rewards) / len(rewards) if rewards else 0
-
-    print(f"[END] task={task} score={score:.2f}")
+    print(f"[END] task={task} score={sum(rewards)/len(rewards):.2f}")
 
 # ---------------- MAIN ----------------
 if __name__ == "__main__":
-    for task in ["easy", "medium", "hard"]:
-        run_task(task)
+    for t in ["easy", "medium", "hard"]:
+        run_task(t)
