@@ -1,8 +1,10 @@
 import os
 import json
+import re
 import requests
 from env.environment import ResumeEnv
 
+# ---------------- CONFIG ----------------
 MODEL_NAME = os.getenv("MODEL_NAME", "HuggingFaceH4/zephyr-7b-beta")
 HF_TOKEN = os.getenv("HF_TOKEN")
 
@@ -12,6 +14,7 @@ headers = {
     "Authorization": f"Bearer {HF_TOKEN}"
 }
 
+# ---------------- CALL MODEL ----------------
 def call_llm(prompt):
     response = requests.post(
         API_URL,
@@ -26,8 +29,9 @@ def call_llm(prompt):
     )
     return response.json()
 
-
+# ---------------- GET ACTION ----------------
 def get_action_from_llm(jd, resumes):
+
     prompt = f"""
 You are a hiring assistant.
 
@@ -37,27 +41,31 @@ Job Description:
 Resumes:
 {json.dumps(resumes)}
 
-Return ONLY JSON:
-{{"shortlist": [1,2]}}
+RULES:
+- Return ONLY valid JSON
+- Use DOUBLE QUOTES
+- NO Python dict format
+
+Example:
+{{"shortlist": [1, 2]}}
 """
 
     try:
         result = call_llm(prompt)
 
-        # HF output handling
-        if isinstance(result, list):
-            text = result[0].get("generated_text", "")
+        # HF response handling
+        if isinstance(result, list) and "generated_text" in result[0]:
+            text = result[0]["generated_text"]
         else:
             text = str(result)
 
-        # extract JSON
-        import re
+        # extract JSON safely
         match = re.search(r"\{.*\}", text, re.DOTALL)
 
         if match:
             return json.loads(match.group())
 
-        raise Exception("No JSON found")
+        raise Exception("No valid JSON found")
 
     except Exception as e:
         shortlisted = []
@@ -71,18 +79,20 @@ Return ONLY JSON:
             "reason": str(e)
         }
 
-
+# ---------------- RUN ENV ----------------
 def run_task(task):
+
     env = ResumeEnv(task)
     obs = env.reset()
 
-    print(f"[START] task={task}")
+    print(f"\n[START] task={task}")
 
     rewards = []
     step = 0
     done = False
 
     while not done and step < 5:
+
         jd = obs.jd
         resumes = obs.resumes
 
@@ -95,9 +105,12 @@ def run_task(task):
 
         print(f"[STEP] {step} reward={reward:.2f} action={action}")
 
-    print(f"[END] score={sum(rewards)/len(rewards) if rewards else 0:.2f}")
+    score = sum(rewards) / len(rewards) if rewards else 0
+
+    print(f"[END] task={task} score={score:.2f}")
 
 
+# ---------------- MAIN ----------------
 if __name__ == "__main__":
     for task in ["easy", "medium", "hard"]:
         run_task(task)
