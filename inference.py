@@ -22,7 +22,7 @@ def call_llm(prompt):
         json={
             "inputs": prompt,
             "parameters": {
-                "max_new_tokens": 256,
+                "max_new_tokens": 200,
                 "temperature": 0
             }
         }
@@ -33,7 +33,7 @@ def call_llm(prompt):
 def get_action_from_llm(jd, resumes):
 
     prompt = f"""
-You are a hiring assistant.
+You are a strict JSON generator.
 
 Job Description:
 {jd}
@@ -42,9 +42,10 @@ Resumes:
 {json.dumps(resumes)}
 
 RULES:
-- Return ONLY valid JSON
-- Use DOUBLE QUOTES
+- Output ONLY valid JSON
+- NO explanation
 - NO Python dict format
+- MUST use DOUBLE QUOTES
 
 Example:
 {{"shortlist": [1, 2]}}
@@ -58,6 +59,9 @@ Example:
             text = result[0]["generated_text"]
         else:
             text = str(result)
+
+        # 🔥 FIX: single quote → double quote
+        text = text.replace("'", '"')
 
         # extract JSON safely
         match = re.search(r"\{.*\}", text, re.DOTALL)
