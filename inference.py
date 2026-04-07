@@ -1,40 +1,19 @@
 import os
 import json
-import requests
-import re
+from openai import OpenAI
 from env.environment import ResumeEnv
 
 # ---------------- CONFIG ----------------
+API_BASE_URL = os.getenv("API_BASE_URL", "https://api-inference.huggingface.co/v1")
+MODEL_NAME = os.getenv("MODEL_NAME", "HuggingFaceH4/zephyr-7b-beta")
 HF_TOKEN = os.getenv("HF_TOKEN")
 
-MODEL_NAME = os.getenv(
-    "MODEL_NAME",
-    "mistralai/Mistral-7B-Instruct-v0.2"   # safe + working model
+client = OpenAI(
+    base_url=API_BASE_URL,
+    api_key=HF_TOKEN
 )
 
-API_URL = f"https://api-inference.huggingface.co/models/{MODEL_NAME}"
-
-headers = {
-    "Authorization": f"Bearer {HF_TOKEN}"
-}
-
-# ---------------- LLM CALL ----------------
-def call_llm(prompt):
-    response = requests.post(
-        API_URL,
-        headers=headers,
-        json={
-            "inputs": prompt,
-            "parameters": {
-                "max_new_tokens": 256,
-                "temperature": 0
-            }
-        }
-    )
-
-    return response.json()
-
-# ---------------- MAIN LOGIC ----------------
+# ---------------- LLM FUNCTION ----------------
 def get_action_from_llm(jd, resumes):
     prompt = f"""
 You are a hiring assistant.
@@ -45,45 +24,39 @@ Job Description:
 Resumes:
 {json.dumps(resumes)}
 
-Return ONLY valid JSON like:
+Return ONLY JSON like:
 {{"shortlist": [1,2]}}
 """
 
     try:
-        result = call_llm(prompt)
+        response = client.chat.completions.create(
+            model=MODEL_NAME,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0
+        )
 
-        # ---- extract model output safely ----
-        if isinstance(result, list):
-            text = result[0].get("generated_text", "")
-        elif isinstance(result, dict):
-            text = result.get("generated_text", str(result))
-        else:
-            text = str(result)
+        output = response.choices[0].message.content.strip()
 
-        # ---- extract JSON ----
-        match = re.search(r"\{.*\}", text, re.DOTALL)
+        # safe split (fix broken newline issue)
+        if "```" in output:
+            output = output.split("```")[1]
 
-        if match:
-            return json.loads(match.group())
-
-        raise ValueError("No valid JSON found")
+        return json.loads(output)
 
     except Exception as e:
-        # ---------------- FALLBACK ----------------
+        # fallback (safe)
         shortlisted = []
 
-        for i, r in enumerate(resumes):
-            skills = " ".join(r.get("skills", []))
-
-            if "Python" in skills:
-                shortlisted.append(r.get("id", i))
+        for r in resumes:
+            if "Python" in r.get("skills", []):
+                shortlisted.append(r["id"])
 
         return {
             "shortlist": shortlisted,
             "reason": f"fallback: {str(e)}"
         }
 
-# ---------------- RUN ENV ----------------
+# ---------------- RUN TASK ----------------
 def run_task(task):
     env = ResumeEnv(task)
     obs = env.reset()
@@ -106,12 +79,12 @@ def run_task(task):
         rewards.append(reward)
         step += 1
 
-        print(f"[STEP] {step} action={action} reward={reward:.2f} done={done}")
+        print(f"[STEP] step={step} action={action} reward={reward:.2f} done={str(done).lower()}")
 
     score = sum(rewards) / len(rewards) if rewards else 0
     success = score > 0.5
 
-    print(f"[END] success={success} score={score:.2f}")
+    print(f"[END] success={success} steps={step} score={score:.2f}")
 
 # ---------------- MAIN ----------------
 if __name__ == "__main__":
