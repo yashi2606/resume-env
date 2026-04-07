@@ -1,6 +1,5 @@
 import os
 import json
-import re
 import requests
 from dotenv import load_dotenv
 from env.environment import ResumeEnv
@@ -11,7 +10,6 @@ load_dotenv()
 HF_TOKEN = os.getenv("HF_TOKEN")
 MODEL_NAME = os.getenv("MODEL_NAME", "HuggingFaceH4/zephyr-7b-beta")
 
-# ✅ NEW ROUTER API (OLD API COMPLETELY REMOVED)
 API_URL = "https://router.huggingface.co/v1/chat/completions"
 
 headers = {
@@ -21,19 +19,22 @@ headers = {
 
 # ---------------- CALL LLM ----------------
 def call_llm(prompt):
-    response = requests.post(
-        API_URL,
-        headers=headers,
-        json={
-            "model": MODEL_NAME,
-            "messages": [
-                {"role": "user", "content": prompt}
-            ],
-            "temperature": 0,
-            "max_tokens": 200
-        }
-    )
-    return response.json()
+    try:
+        response = requests.post(
+            API_URL,
+            headers=headers,
+            json={
+                "model": MODEL_NAME,
+                "messages": [
+                    {"role": "user", "content": prompt}
+                ],
+                "temperature": 0,
+                "max_tokens": 200
+            }
+        )
+        return response.json()
+    except:
+        return {"error": "API call failed"}
 
 # ---------------- EXTRACT TEXT ----------------
 def extract_text(result):
@@ -42,40 +43,41 @@ def extract_text(result):
     except:
         return str(result)
 
-# ---------------- PARSE JSON ----------------
+# ---------------- STRICT JSON PARSER ----------------
 def extract_json(text):
-    match = re.search(r"\{.*\}", text, re.DOTALL)
-    if match:
-        try:
-            return json.loads(match.group())
-        except:
-            return None
-    return None
+    try:
+        text = text.replace("```json", "").replace("```", "")
+        start = text.find("{")
+        end = text.rfind("}")
 
-# ---------------- LLM ACTION ----------------
+        if start == -1 or end == -1:
+            return None
+
+        clean = text[start:end+1]
+        return json.loads(clean)
+
+    except:
+        return None
+
+# ---------------- LLM DECISION ----------------
 def get_action_from_llm(jd, resumes):
 
     prompt = f"""
-You are a strict JSON generator.
+Return ONLY valid JSON.
+No explanation, no markdown.
 
-Job Description:
+Format:
+{{"shortlist": [ids]}}
+
+Job:
 {jd}
 
 Resumes:
 {json.dumps(resumes)}
-
-RULES:
-- Output ONLY valid JSON
-- NO explanation
-- MUST use double quotes
-
-Example:
-{{"shortlist": [1, 2]}}
 """
 
     try:
         result = call_llm(prompt)
-
         text = extract_text(result)
 
         parsed = extract_json(text)
@@ -83,10 +85,11 @@ Example:
         if parsed:
             return parsed
 
+        # fallback
         raise Exception("Invalid JSON output")
 
     except Exception as e:
-        # fallback logic (safe)
+
         shortlisted = []
 
         for r in resumes:
